@@ -1,0 +1,93 @@
+
+name: OrangeHRM Automation Testing
+
+on:
+  push:
+    branches: [main, master]
+
+  pull_request:
+    branches: [main, master]
+
+  workflow_dispatch:
+
+jobs:
+  automation-test:
+    runs-on: windows-latest
+
+    env:
+      ORANGEHRM_URL: ${{ secrets.ORANGEHRM_URL }}
+      ORANGEHRM_USERNAME: ${{ secrets.ORANGEHRM_USERNAME }}
+      ORANGEHRM_PASSWORD: ${{ secrets.ORANGEHRM_PASSWORD }}
+
+    steps:
+      # 1. Checkout
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      # 2. Setup Python
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Check Python Version
+        run: |
+          python --version
+          pip --version
+
+      # 3. Install Dependencies
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # 4. Install Playwright Chromium
+      - name: Install Playwright Browser
+        run: |
+          python -m playwright install chromium
+
+      # 5. Prepare Test Results
+      - name: Prepare Test Results
+        shell: pwsh
+        run: |
+          $folders = @(
+            "allure-results",
+            "test-results",
+            "logs"
+          )
+
+          foreach ($folder in $folders) {
+            if (Test-Path $folder) {
+              Remove-Item $folder -Recurse -Force
+            }
+
+            New-Item -ItemType Directory -Path $folder -Force
+          }
+
+      # 6. Run Tests
+      - name: Run Playwright Tests
+        run: |
+          pytest -v `
+            --alluredir=allure-results `
+            --log-file=logs/pytest.log `
+            --log-file-level=INFO
+        continue-on-error: true
+
+      # 7. Upload Test Artifacts
+      - name: Upload Automation Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orangehrm-automation-results
+          path: |
+            allure-results/
+            test-results/
+            logs/
+            screenshots/
+            videos/
+            **/*.png
+            **/*.webm
+            **/*.zip
+          if-no-files-found: warn
+          retention-days: 14
